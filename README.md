@@ -159,6 +159,10 @@ application from the project root:
 python scripts\run_desktop.py
 ```
 
+The **Custom Database** section is a presentation-only preview of planned
+SQLite support. Its buttons show informational messages; they do not open,
+upload, or connect to a database.
+
 ## Build a Windows desktop distribution
 
 Build on Windows with the same Python architecture and version you intend to
@@ -182,12 +186,11 @@ python scripts\init_db.py
 ```
 
 The initializer refuses to replace an existing database. Do not run it over
-the existing database; if it already exists, proceed to build. Create the
-distribution with the checked-in PyInstaller specification:
-
-```powershell
-python -m PyInstaller --clean --noconfirm packaging\text_to_sql.spec
-```
+the existing database; if it already exists, leave it unchanged. Build and
+promote a staged distribution with the checked-in PyInstaller specification
+using the backup-safe steps in [DEPLOYMENT.md](./DEPLOYMENT.md). Those steps
+also place the safe `.env.example` beside the executable. Do not run a direct
+build over an existing `dist\TextToSQL` folder without first backing it up.
 
 The windowed application and its support files are written to
 `dist\TextToSQL\`; launch `dist\TextToSQL\TextToSQL.exe`. This is a one-folder
@@ -195,13 +198,16 @@ distribution, not a standalone single executable. The packaged synthetic
 database is resolved from PyInstaller's bundled resource directory and is
 opened read-only by the application. It is not silently initialized or
 overwritten at launch. In a source checkout, the default remains
-`data\academic.db`.
+`data\academic.db`. For a backup-safe build and deployment procedure, see
+[DEPLOYMENT.md](./DEPLOYMENT.md).
 
 ### Configure the packaged application
 
-The build does not bundle `.env`, `.env.example`, or API credentials. Before
-the first question, create a user-owned `.env` file beside
-`TextToSQL.exe` (or set the same variables in the process environment):
+The distribution includes the placeholder-only `.env.example`, but never
+bundles `.env` or API credentials. Extract the complete `TextToSQL` folder,
+copy `.env.example` to `.env` beside `TextToSQL.exe`, and edit that private
+file before asking a question (or set the same variables in the process
+environment):
 
 ```text
 AI_PROVIDER=openai
@@ -213,9 +219,9 @@ For Gemini, use `AI_PROVIDER=gemini`, `GEMINI_API_KEY`, and `GEMINI_MODEL`
 instead. For OpenRouter, use `AI_PROVIDER=openrouter`,
 `OPENROUTER_API_KEY`, and set `AI_MODEL` to a currently compatible model ID.
 Keep this file private. The configured model is read at runtime, the same as
-in source runs. Extract the distribution to a folder where you can maintain
-this local configuration. Do not copy a real `.env` into `dist` or rebuild
-with secrets in the project root.
+in source runs. Do not copy a real `.env` into the distribution or rebuild
+with secrets in the project root. See [USER_GUIDE.md](./USER_GUIDE.md) for
+first-run configuration and desktop operation.
 
 To create another synthetic database without touching the packaged starter,
 choose a new path when invoking the initializer, for example:
@@ -228,16 +234,17 @@ The packaged executable uses its bundled starter database by default; using
 another database requires launching the source application with that path
 through `TextToSQLDesktopApp(database_path=...)`.
 
-The window uses a professional dark theme with a project header, conversation
-panel, large multiline question field, generated-SQL preview, and scrollable
-results table. Submit with the **Generate Query** button or Ctrl+Enter. While
-the configured provider or SQLite is working, the request runs in a background
-thread, the interface displays a loading status, and duplicate submissions are
-disabled. When a question needs clarification, the question is highlighted and
-the same input field becomes the clarification answer field; the answer and
-original request remain in the active conversation context. Starting a new
-conversation clears the displayed history and creates an isolated conversation
-state.
+The window opens in dark mode and has a **Light mode** button in the header to
+switch between light and dark appearances. It includes a project header,
+conversation panel, large multiline question field, generated-SQL preview, and
+scrollable results table. Submit with the **Generate Query** button or
+Ctrl+Enter. While the configured provider or SQLite is working, the request
+runs in a background thread, the interface displays a loading status, and
+duplicate submissions are disabled. When a question needs clarification, the
+question is highlighted and the same input field becomes the clarification
+answer field; the answer and original request remain in the active conversation
+context. Starting a new conversation clears the displayed history and creates
+an isolated conversation state.
 
 Only the existing conversation workflow generates, validates, and executes SQL.
 Unresolved clarification blocks generation and execution. Results show the
@@ -296,6 +303,10 @@ persisted across application restarts.
 See [docs/demo-guide.md](./docs/demo-guide.md) for a reproducible viva
 walkthrough, including a configured-provider desktop flow and separate mocked and
 local-only checks for use when the API is unavailable.
+
+The faculty/evaluator handout is [USER_GUIDE.md](./USER_GUIDE.md); detailed
+Windows build, backup, configuration, and verification steps are in
+[DEPLOYMENT.md](./DEPLOYMENT.md).
 
 ## Conversation context and follow-ups
 

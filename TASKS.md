@@ -195,6 +195,30 @@
 - [x] Run the complete test suite (191 passed, 1 skipped), desktop import, compilation, and `git diff --check` without live AI calls or project `.env` access.
 - [x] Leave executable packaging unchanged.
 
+## Phase 15: Switchable Desktop Appearance
+
+- [x] Add a header control to switch between light and dark appearance.
+- [x] Update chat message styles, result rows, and the results table when appearance changes.
+- [x] Document the appearance control and add focused toggle tests.
+- [x] Run desktop tests (30 passed, 1 skipped), compilation, and `git diff --check`.
+
+## Phase 16: Windows Distribution Refresh
+
+- [x] Audit the current distribution, runtime paths, provider selection, dependencies, and database without reading `.env` or modifying the database.
+- [x] Build the one-folder executable from current sources and preserve the previous distribution as a timestamped backup.
+- [x] Include the current synthetic database, runtime dependencies, and placeholder-only `.env.example`; verify no `.env` or project tests/source are bundled.
+- [x] Verify packaged database counts, sorted read-only query, source hash, and embedded provider/GUI/SQL modules; full mocked suite passes (193 passed, one third-party deprecation warning) without live AI calls.
+- [ ] Launch and visually verify the packaged GUI, theme, interactions, and restart behavior; blocked because Windows Application Control prevented the executable from starting on this host.
+- [x] Add end-user and deployment documentation.
+- [x] Run the requested test, compile, dependency, and diff checks; document the launch-verification limitation.
+
+## Phase 17: Custom Database UI Preview
+
+- [x] Add an in-window Custom Database section without changing database or query workflows.
+- [x] Show the planned SQLite formats, Coming Soon badge, and feature roadmap note.
+- [x] Keep Browse and Connect actions informational only, with no file or database access.
+- [x] Run the automated tests (196 passed) and verify desktop startup and view navigation.
+
 ## Rules
 
 - Work through the phases in order.

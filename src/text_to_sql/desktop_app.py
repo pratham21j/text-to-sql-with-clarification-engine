@@ -27,6 +27,7 @@ from text_to_sql.conversation_context import (
     execute_conversation_query,
     process_user_question,
 )
+from text_to_sql.custom_database_view import CustomDatabaseView
 from text_to_sql.database import DEFAULT_DATABASE_PATH
 from text_to_sql.llm_provider import (
     GeminiProviderError,
@@ -209,6 +210,8 @@ class TextToSQLDesktopApp(ctk.CTk):
         self._displayed_sql = ""
         self._displayed_columns: tuple[str, ...] = ()
         self._displayed_rows: tuple[tuple[object, ...], ...] = ()
+        self._appearance_mode = "dark"
+        self._showing_custom_database = False
 
         self.grid_columnconfigure(0, weight=1, uniform="main")
         self.grid_columnconfigure(1, weight=1, uniform="main")
@@ -217,6 +220,17 @@ class TextToSQLDesktopApp(ctk.CTk):
         self._build_header()
         self._build_chat()
         self._build_results_panel()
+        self.custom_database_view = CustomDatabaseView(self)
+        self.custom_database_view.grid(
+            row=1,
+            column=0,
+            columnspan=2,
+            sticky="nsew",
+            padx=18,
+            pady=(0, 18),
+        )
+        self.custom_database_view.grid_remove()
+        self._refresh_appearance_styles()
         self._append_message(
             "assistant",
             "Welcome. Ask a question about the academic database, or refine a "
@@ -230,6 +244,7 @@ class TextToSQLDesktopApp(ctk.CTk):
         header = ctk.CTkFrame(self, corner_radius=14)
         header.grid(row=0, column=0, columnspan=2, sticky="ew", padx=18, pady=(18, 12))
         header.grid_columnconfigure(0, weight=1)
+        header.grid_columnconfigure(2, weight=0)
 
         title = ctk.CTkLabel(
             header,
@@ -265,7 +280,7 @@ class TextToSQLDesktopApp(ctk.CTk):
         self.database_info_label.grid(
             row=3,
             column=0,
-            columnspan=2,
+            columnspan=3,
             sticky="ew",
             padx=20,
             pady=(0, 14),
@@ -280,7 +295,15 @@ class TextToSQLDesktopApp(ctk.CTk):
             padx=12,
             pady=6,
         )
-        self.ready_indicator.grid(row=0, column=1, sticky="e", padx=(8, 20), pady=(16, 6))
+        self.ready_indicator.grid(row=0, column=1, sticky="e", padx=(8, 10), pady=(16, 6))
+        self.appearance_button = ctk.CTkButton(
+            header,
+            text="Light mode",
+            command=self.toggle_appearance_mode,
+            width=126,
+            height=32,
+        )
+        self.appearance_button.grid(row=0, column=2, sticky="e", padx=(0, 20), pady=(16, 6))
         self.new_conversation_button = ctk.CTkButton(
             header,
             text="Clear Conversation",
@@ -289,11 +312,27 @@ class TextToSQLDesktopApp(ctk.CTk):
             height=36,
         )
         self.new_conversation_button.grid(
-            row=1, column=1, rowspan=2, padx=(8, 20), pady=(0, 14)
+            row=1, column=1, columnspan=2, padx=(8, 20), pady=(0, 14), sticky="e"
+        )
+        self.database_view_button = ctk.CTkButton(
+            header,
+            text="Custom Database",
+            command=self.toggle_database_view,
+            width=154,
+            height=32,
+        )
+        self.database_view_button.grid(
+            row=2,
+            column=1,
+            columnspan=2,
+            sticky="e",
+            padx=(8, 20),
+            pady=(0, 8),
         )
 
     def _build_chat(self) -> None:
         chat_frame = ctk.CTkFrame(self, corner_radius=14)
+        self.chat_frame = chat_frame
         chat_frame.grid(row=1, column=0, sticky="nsew", padx=(18, 8), pady=(0, 18))
         chat_frame.grid_columnconfigure(0, weight=1)
         chat_frame.grid_rowconfigure(1, weight=1)
@@ -311,36 +350,6 @@ class TextToSQLDesktopApp(ctk.CTk):
             font=ctk.CTkFont(size=13),
             activate_scrollbars=True,
             corner_radius=10,
-        )
-        self.chat_display.tag_config(
-            "user_label",
-            foreground="#60A5FA",
-            underline=True,
-        )
-        self.chat_display.tag_config(
-            "assistant_label",
-            foreground="#AAB8CA",
-            underline=True,
-        )
-        self.chat_display.tag_config(
-            "user_message",
-            foreground="#DBEAFE",
-            background="#172B46",
-            lmargin1=12,
-            lmargin2=12,
-            rmargin=24,
-            spacing1=4,
-            spacing3=10,
-        )
-        self.chat_display.tag_config(
-            "assistant_message",
-            foreground="#E2E8F0",
-            background="#202B3A",
-            lmargin1=12,
-            lmargin2=12,
-            rmargin=24,
-            spacing1=4,
-            spacing3=10,
         )
         self.chat_display.grid(row=1, column=0, sticky="nsew", padx=14, pady=(4, 10))
         self.chat_display.configure(state="disabled")
@@ -415,6 +424,7 @@ class TextToSQLDesktopApp(ctk.CTk):
 
     def _build_results_panel(self) -> None:
         panel = ctk.CTkFrame(self, corner_radius=14)
+        self.results_panel = panel
         panel.grid(row=1, column=1, sticky="nsew", padx=(8, 18), pady=(0, 18))
         panel.grid_columnconfigure(0, weight=1)
         panel.grid_rowconfigure(5, weight=1)
@@ -495,42 +505,6 @@ class TextToSQLDesktopApp(ctk.CTk):
         table_frame.grid(row=5, column=0, sticky="nsew", padx=14, pady=(0, 14))
         table_frame.grid_columnconfigure(0, weight=1)
         table_frame.grid_rowconfigure(0, weight=1)
-        style = ttk.Style(self)
-        style.theme_use("clam")
-        style.configure(
-            "Result.Treeview",
-            rowheight=28,
-            font=("Segoe UI", 10),
-            background="#111827",
-            fieldbackground="#111827",
-            foreground="#E2E8F0",
-            borderwidth=0,
-        )
-        style.configure(
-            "Result.Treeview.Heading",
-            font=("Segoe UI", 10, "bold"),
-            background="#263449",
-            foreground="#F8FAFC",
-            relief="flat",
-        )
-        style.map(
-            "Result.Treeview",
-            background=[("selected", "#1D4ED8")],
-            foreground=[("selected", "#FFFFFF")],
-        )
-        style.map(
-            "Result.Treeview.Heading",
-            background=[("active", "#34465F")],
-            foreground=[("active", "#FFFFFF")],
-        )
-        style.configure(
-            "TScrollbar",
-            background="#263449",
-            troughcolor="#111827",
-            bordercolor="#111827",
-            arrowcolor="#CBD5E1",
-            relief="flat",
-        )
         self.result_table = ttk.Treeview(
             table_frame,
             show="headings",
@@ -553,6 +527,125 @@ class TextToSQLDesktopApp(ctk.CTk):
             yscrollcommand=vertical_scrollbar.set,
             xscrollcommand=horizontal_scrollbar.set,
         )
+
+    def toggle_appearance_mode(self) -> None:
+        self._appearance_mode = (
+            "light" if self._appearance_mode == "dark" else "dark"
+        )
+        TextToSQLDesktopApp._refresh_appearance_styles(self)
+
+    def _refresh_appearance_styles(self) -> None:
+        is_dark = self._appearance_mode == "dark"
+        ctk.set_appearance_mode(self._appearance_mode)
+        self.appearance_button.configure(
+            text="Light mode" if is_dark else "Dark mode"
+        )
+
+        chat_colors = (
+            {
+                "user_label": "#2563EB",
+                "assistant_label": "#475569",
+                "user_message": ("#1E3A5F", "#DBEAFE"),
+                "assistant_message": ("#334155", "#F1F5F9"),
+            }
+            if is_dark
+            else {
+                "user_label": "#1D4ED8",
+                "assistant_label": "#475569",
+                "user_message": ("#DBEAFE", "#172554"),
+                "assistant_message": ("#F1F5F9", "#1E293B"),
+            }
+        )
+        self.chat_display.tag_config(
+            "user_label", foreground=chat_colors["user_label"], underline=True
+        )
+        self.chat_display.tag_config(
+            "assistant_label",
+            foreground=chat_colors["assistant_label"],
+            underline=True,
+        )
+        for tag in ("user_message", "assistant_message"):
+            background, foreground = chat_colors[tag]
+            self.chat_display.tag_config(
+                tag,
+                foreground=foreground,
+                background=background,
+                lmargin1=12,
+                lmargin2=12,
+                rmargin=24,
+                spacing1=4,
+                spacing3=10,
+            )
+
+        if is_dark:
+            table_background, table_foreground = "#111827", "#E2E8F0"
+            heading_background, heading_foreground = "#263449", "#F8FAFC"
+            active_heading = "#34465F"
+            row_backgrounds = ("#111827", "#182338")
+            scrollbar = ("#263449", "#111827", "#CBD5E1")
+        else:
+            table_background, table_foreground = "#FFFFFF", "#1E293B"
+            heading_background, heading_foreground = "#E2E8F0", "#1E293B"
+            active_heading = "#CBD5E1"
+            row_backgrounds = ("#FFFFFF", "#F1F5F9")
+            scrollbar = ("#CBD5E1", "#F8FAFC", "#475569")
+
+        style = ttk.Style(self)
+        style.theme_use("clam")
+        style.configure(
+            "Result.Treeview",
+            rowheight=28,
+            font=("Segoe UI", 10),
+            background=table_background,
+            fieldbackground=table_background,
+            foreground=table_foreground,
+            borderwidth=0,
+        )
+        style.configure(
+            "Result.Treeview.Heading",
+            font=("Segoe UI", 10, "bold"),
+            background=heading_background,
+            foreground=heading_foreground,
+            relief="flat",
+        )
+        style.map(
+            "Result.Treeview",
+            background=[("selected", "#1D4ED8")],
+            foreground=[("selected", "#FFFFFF")],
+        )
+        style.map(
+            "Result.Treeview.Heading",
+            background=[("active", active_heading)],
+            foreground=[("active", heading_foreground)],
+        )
+        style.configure(
+            "TScrollbar",
+            background=scrollbar[0],
+            troughcolor=scrollbar[1],
+            bordercolor=scrollbar[1],
+            arrowcolor=scrollbar[2],
+            relief="flat",
+        )
+        self.result_table.tag_configure("evenrow", background=row_backgrounds[0])
+        self.result_table.tag_configure("oddrow", background=row_backgrounds[1])
+
+    def toggle_database_view(self) -> None:
+        self._showing_custom_database = not self._showing_custom_database
+        if self._showing_custom_database:
+            self.chat_frame.grid_remove()
+            self.results_panel.grid_remove()
+            self.conversation_label.grid_remove()
+            self.database_info_label.grid_remove()
+            self.custom_database_view.grid()
+            self.database_view_button.configure(text="Academic Database")
+            return
+
+        self.custom_database_view.grid_remove()
+        self.chat_frame.grid()
+        self.results_panel.grid()
+        self.conversation_label.grid()
+        self.database_info_label.grid()
+        self.database_view_button.configure(text="Custom Database")
 
     def _on_enter(self, _event: object) -> str:
         self.submit_message()
@@ -715,8 +808,13 @@ class TextToSQLDesktopApp(ctk.CTk):
                 values=tuple("" if value is None else str(value) for value in row),
                 tags=("evenrow" if index % 2 == 0 else "oddrow",),
             )
-        self.result_table.tag_configure("evenrow", background="#111827")
-        self.result_table.tag_configure("oddrow", background="#182338")
+        row_backgrounds = (
+            ("#111827", "#182338")
+            if self._appearance_mode == "dark"
+            else ("#FFFFFF", "#F1F5F9")
+        )
+        self.result_table.tag_configure("evenrow", background=row_backgrounds[0])
+        self.result_table.tag_configure("oddrow", background=row_backgrounds[1])
 
     def _show_error(
         self,

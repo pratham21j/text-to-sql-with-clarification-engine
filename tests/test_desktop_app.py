@@ -14,6 +14,7 @@ from text_to_sql.conversation_context import (
     ConversationExecutionResult,
     create_conversation,
 )
+from text_to_sql.custom_database_view import CustomDatabaseView
 from text_to_sql.database import initialize_database
 from text_to_sql.desktop_app import (
     DesktopTurnResult,
@@ -611,6 +612,7 @@ def test_desktop_displays_returned_sql_and_rows_without_a_display():
 
     app = SimpleNamespace(
         max_rows=100,
+        _appearance_mode="dark",
         sql_preview=_Preview(),
         execution_status_label=_Label(),
         sql_action_status_label=_Label(),
@@ -680,6 +682,7 @@ def test_empty_and_truncated_results_have_clear_status_messages():
 
     app = SimpleNamespace(
         max_rows=2,
+        _appearance_mode="dark",
         sql_preview=_Widget(),
         execution_status_label=_Label(),
         sql_action_status_label=_Label(),
@@ -746,6 +749,142 @@ def test_chat_messages_receive_distinct_user_and_assistant_styles():
         ("Assistant\n", ("assistant_label",)),
         ("Which department?\n\n", ("assistant_message",)),
     ]
+
+
+def test_appearance_toggle_updates_chat_and_results_for_both_modes(monkeypatch):
+    class _Widget:
+        def __init__(self):
+            self.options = {}
+            self.tags = {}
+
+        def configure(self, **kwargs):
+            self.options.update(kwargs)
+
+        def tag_config(self, tag, **kwargs):
+            self.tags[tag] = kwargs
+
+        def tag_configure(self, tag, **kwargs):
+            self.tags[tag] = kwargs
+
+    class _Style:
+        def __init__(self):
+            self.options = {}
+
+        def theme_use(self, _theme):
+            pass
+
+        def configure(self, style, **kwargs):
+            self.options[style] = kwargs
+
+        def map(self, _style, **_kwargs):
+            pass
+
+    modes = []
+    style = _Style()
+    monkeypatch.setattr(desktop_module.ctk, "set_appearance_mode", modes.append)
+    monkeypatch.setattr(desktop_module.ttk, "Style", lambda _root: style)
+    app = SimpleNamespace(
+        _appearance_mode="dark",
+        appearance_button=_Widget(),
+        chat_display=_Widget(),
+        result_table=_Widget(),
+    )
+
+    TextToSQLDesktopApp.toggle_appearance_mode(app)
+
+    assert app._appearance_mode == "light"
+    assert modes == ["light"]
+    assert app.appearance_button.options["text"] == "Dark mode"
+    assert app.chat_display.tags["user_message"]["background"] == "#DBEAFE"
+    assert app.result_table.tags["evenrow"]["background"] == "#FFFFFF"
+    assert style.options["Result.Treeview"]["background"] == "#FFFFFF"
+
+    TextToSQLDesktopApp.toggle_appearance_mode(app)
+
+    assert app._appearance_mode == "dark"
+    assert modes == ["light", "dark"]
+    assert app.appearance_button.options["text"] == "Light mode"
+    assert app.chat_display.tags["user_message"]["background"] == "#1E3A5F"
+    assert app.result_table.tags["evenrow"]["background"] == "#111827"
+    assert style.options["Result.Treeview"]["background"] == "#111827"
+
+
+@pytest.mark.parametrize(
+    ("callback", "expected_title", "expected_message"),
+    [
+        (
+            CustomDatabaseView._browse_database,
+            "Coming soon",
+            "Custom database integration is coming soon.",
+        ),
+        (
+            CustomDatabaseView._connect_database,
+            "Under development",
+            "This feature is currently under development.",
+        ),
+    ],
+)
+def test_custom_database_actions_only_show_placeholder_messages(
+    monkeypatch, callback, expected_title, expected_message
+):
+    messages = []
+    monkeypatch.setattr(
+        "text_to_sql.custom_database_view.messagebox.showinfo",
+        lambda title, message: messages.append((title, message)),
+    )
+
+    callback()
+
+    assert messages == [(expected_title, expected_message)]
+
+
+def test_database_view_switch_preserves_existing_panels():
+    class _Widget:
+        def __init__(self):
+            self.visible = True
+            self.options = {}
+
+        def grid(self):
+            self.visible = True
+
+        def grid_remove(self):
+            self.visible = False
+
+        def configure(self, **kwargs):
+            self.options.update(kwargs)
+
+    widgets = [_Widget() for _ in range(6)]
+    app = SimpleNamespace(
+        _showing_custom_database=False,
+        chat_frame=widgets[0],
+        results_panel=widgets[1],
+        conversation_label=widgets[2],
+        database_info_label=widgets[3],
+        custom_database_view=widgets[4],
+        database_view_button=widgets[5],
+    )
+
+    TextToSQLDesktopApp.toggle_database_view(app)
+
+    assert [widget.visible for widget in widgets[:5]] == [
+        False,
+        False,
+        False,
+        False,
+        True,
+    ]
+    assert widgets[5].options["text"] == "Academic Database"
+
+    TextToSQLDesktopApp.toggle_database_view(app)
+
+    assert [widget.visible for widget in widgets[:5]] == [
+        True,
+        True,
+        True,
+        True,
+        False,
+    ]
+    assert widgets[5].options["text"] == "Custom Database"
 
 
 def test_new_conversation_has_no_previous_context():
@@ -833,6 +972,10 @@ def test_gui_initializes_when_a_graphical_display_is_available():
     try:
         assert app.title() == "Text-to-SQL Clarification Engine"
         assert app.conversation.history == []
+        assert app.database_view_button.cget("text") == "Custom Database"
+        app.toggle_database_view()
+        assert app.database_view_button.cget("text") == "Academic Database"
+        app.toggle_database_view()
         app.new_conversation()
         assert app.conversation.history == []
     finally:
